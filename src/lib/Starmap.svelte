@@ -28,6 +28,7 @@
                 this.parentComponent = null; // Reference to the Svelte component's props
                 this.isDragging = false; // Flag to track if the map is being dragged
                 this.lastPointerPosition = null; // Store the last pointer position for dragging
+                this.clickedSystem = null; // Store a reference to the system that was clicked
             }
 
             // The init() method is called *before* create().
@@ -60,21 +61,22 @@
                         }
                     });
 
-                    // Add pointerdown (click) event for selection. We will differentiate this from dragging.
+                    // On pointerdown, we just store the clicked system and stop propagation to prevent drag
                     star.on('pointerdown', (pointer) => {
-                        // Stop the drag logic from triggering if a star is clicked
+                        this.clickedSystem = system;
                         pointer.stopPropagation();
-                        this.parentComponent.onSystemSelect(system); // Call the Svelte callback
                     });
 
                     this.starObjects.set(system.id, star); // Store the star object
                 });
 
-                // --- New code for dragging and zooming ---
-                // Listen for pointer events on the scene itself (the background) for dragging
+                // --- New and improved drag and zoom logic ---
                 this.input.on('pointerdown', (pointer) => {
-                    this.isDragging = true;
-                    this.lastPointerPosition = { x: pointer.x, y: pointer.y };
+                    // Start dragging only if the pointer is not over a game object (i.e., on the background)
+                    if (this.input.hitTest(pointer, this.children.list).length === 0) {
+                        this.isDragging = true;
+                        this.lastPointerPosition = { x: pointer.x, y: pointer.y };
+                    }
                 });
 
                 this.input.on('pointermove', (pointer) => {
@@ -89,8 +91,14 @@
                     }
                 });
 
-                this.input.on('pointerup', () => {
+                // On pointerup, we either select a star or reset the drag flag
+                this.input.on('pointerup', (pointer) => {
+                    if (this.clickedSystem && !this.isDragging) {
+                        // A star was clicked, and no dragging occurred, so select the system
+                        this.parentComponent.onSystemSelect(this.clickedSystem);
+                    }
                     this.isDragging = false;
+                    this.clickedSystem = null;
                 });
 
                 // Listen for mouse wheel events for zooming
